@@ -5,6 +5,15 @@ name: ScaleWithTech Long-Form
 # Manual runs render only, unless "publish" is ticked.
 # Zero paid credits by design: no LLM keys are passed to this
 # workflow; scripts are curated/evergreen/trending-grounded.
+# 4K only: long-form renders natively at 3840x2160@24 (libx264
+# veryfast crf16). Estimated render on the 4-vCPU runner:
+# ~25-40 min for a 10-min video, ~50-80 min for a 20-min deep
+# video (docs/ENGINE.md); master ~0.5-1.0GB at 10 min. Artifact
+# quota warning: 4 such artifacts/week x 7-day retention is
+# several GB stored; GitHub Free includes only 500MB artifact
+# storage account-wide (public-repo artifacts may be unmetered),
+# so artifact upload is the first thing to fail if quota is hit.
+# Timeout is sized for the 20-min deep tier plus TTS/QA/upload.
 on:
   schedule:
     - cron: "0 14 * * 1,3,5,0"
@@ -32,7 +41,7 @@ on:
         options: [auto, trending, backup]
         default: auto
       voice:
-        description: "Voice (kokoro blend = house default; others = edge-tts auditions)"
+        description: "Voice (kokoro am_echo = house default; others = edge-tts auditions)"
         required: false
         type: choice
         options: [kokoro, eric, andrew, brian, guy, christopher]
@@ -70,7 +79,7 @@ jobs:
       MAIL_FROM: ${{ vars.MAIL_FROM || secrets.MAIL_FROM || 'sunilkpdevanga@gmail.com' }}
       MAIL_TO: ${{ vars.MAIL_TO || secrets.MAIL_TO || 'sunilkpdevanga@gmail.com' }}
       PAUSE_PUBLISHING: ${{ vars.PAUSE_PUBLISHING }}
-      # House voice Kokoro blend by default (scheduled too); manual
+      # House voice Kokoro am_echo by default (scheduled too); manual
       # edge-tts auditions via workflow_dispatch voice choice.
       SWT_VOICE: ${{ inputs.voice || 'kokoro' }}
       SWT_KOKORO_DIR: ~/.cache/scalewithtech/kokoro
@@ -100,7 +109,7 @@ jobs:
       - name: Install Python dependencies
         run: pip install -q -r requirements.txt
 
-      # House voice: Kokoro-82M blend (60% am_onyx + 40% am_michael),
+      # House voice: Kokoro-82M pure am_echo (preview C),
       # Apache-2.0, offline CPU. Model+voices (~116MB) cached between
       # runs; pinned release + sha256. Any failure -> edge-tts fallback
       # in code, so this step must never fail the job.
@@ -121,8 +130,21 @@ jobs:
           echo "6e742170d309016e5891a994e1ce1559c702a2ccd0075e67ef7157974f6406cb  $dir/kokoro-v1.0.int8.onnx" | sha256sum -c -
           echo "bca610b8308e8d99f32e6fe4197e7ec01679264efed0cac9140fe9c29f1fbf7d  $dir/voices-v1.0.bin" | sha256sum -c -
 
+      - name: IST date for test-pass cache
+        id: ist-date
+        run: echo "date=$(TZ=Asia/Kolkata date +%F)" >> "$GITHUB_OUTPUT"
+      - name: Restore test-pass marker
+        id: test-pass
+        uses: actions/cache@v4
+        with:
+          path: .test-pass-marker
+          key: test-pass-${{ github.sha }}-${{ steps.ist-date.outputs.date }}
       - name: Run unit tests
-        run: python -m unittest discover -s tests -v
+        if: steps.test-pass.outputs.cache-hit != 'true'
+        run: |
+          python -m unittest discover -s tests -v
+          mkdir -p .test-pass-marker
+          echo "${{ github.sha }}" > .test-pass-marker/passed.txt
 
       - name: Generate long-form video
         env:
@@ -169,7 +191,8 @@ jobs:
                         f"({r.get('voice')}, engine {r.get('voice_engine')})"]
               qa = r.get("video_qa") or {}
               lines.append(f"- **QA:** {'passed' if qa.get('passed') else 'FAILED'} "
-                           f"({qa.get('duration_seconds')}s, {qa.get('size_mb')} MB, 3840x2160)")
+                           f"({qa.get('width')}x{qa.get('height')}, "
+                           f"{qa.get('duration_seconds')}s, {qa.get('size_mb')} MB)")
               published = r.get("published")
               if r.get("publish_error"):
                   lines.append(f"- **YouTube:** publishing deferred/refused — {r['publish_error']}")
