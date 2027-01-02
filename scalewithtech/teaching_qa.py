@@ -1171,6 +1171,18 @@ def semantic_completeness_reasons(scenes: list) -> list[str]:
                     "compressed clause dropped its verb: "
                     f"'{text.strip()[:80]}'")
             if text == narration and re.search(
+                    r"\bchoose\s+when\b", lowered):
+                reasons.append(
+                    "choose/when rule lost its choice: "
+                    f"'{text.strip()[:80]}'")
+            if text == narration and re.search(
+                    r"\bchoose\s+(?:secure|safe|better|bigger|"
+                    r"smaller|faster|slower|stronger|weaker)\s+when\b",
+                    lowered):
+                reasons.append(
+                    "choose/when choice is a bare adjective with "
+                    f"no object: '{text.strip()[:80]}'")
+            if text == narration and re.search(
                     r"\bwhen (?:matter|matters|is|are|was|were|invariants|stateless)\s*(?:;|\.|$)",
                          lowered):
                 reasons.append(
@@ -1210,6 +1222,34 @@ def semantic_completeness_reasons(scenes: list) -> list[str]:
                     "sentence ends on a stranded participle "
                     f"consequence: '{text.strip()[:80]}'")
         if kind == "point":
+            # Sample42: heading/body must be a complete capitalised
+            # phrase, not a word-capped slice ("2. Blocks remain
+            # free until a recovery scan finds", lowercase
+            # "3. files overwrite blocks...").
+            for label_text in (heading, body):
+                clean_label = re.sub(
+                    r"^\d+\s*[·.)]\s*", "",
+                    str(label_text or "").strip())
+                if not clean_label:
+                    continue
+                first_word = clean_label.split()[0] if \
+                    clean_label.split() else ""
+                if first_word[:1].islower() and \
+                        first_word.isalpha() and \
+                        first_word.islower() and first_word not in (
+                            "unknown", "any", "null", "undefined",
+                            "true", "false", "this", "string",
+                            "number", "boolean", "void", "never"):
+                    reasons.append(
+                        "point heading/body starts lowercase, a "
+                        f"truncated slice: '{clean_label[:80]}'")
+                last = clean_label.rstrip(".;:!?").split()[-1].lower() \
+                    if clean_label.split() else ""
+                if last in ("finds", "removes", "overwrites",
+                            "destroys"):
+                    reasons.append(
+                        "point heading/body ends on a transitive "
+                        f"verb with no object: '{clean_label[:80]}'")
             opening = _strip_lead(narration)
             opening = _sentences(opening)[0] if _sentences(
                 opening) else opening
@@ -1233,6 +1273,17 @@ def semantic_completeness_reasons(scenes: list) -> list[str]:
                 reasons.append(
                     "point prevents an unnamed storm; name the "
                     f"cause and cap: '{opening.strip()[:80]}'")
+        if kind == "recap":
+            # Sample42 loop: "That is why" alone / a takeaway body
+            # sliced before its object is incomplete.
+            for loop_text in (narration, body):
+                clean_loop = str(loop_text or "").strip()
+                if re.match(r"that(?:'s| is) why\b", clean_loop,
+                            re.IGNORECASE) and \
+                        len(clean_loop.split()) < 7:
+                    reasons.append(
+                        "loop 'that is why' has no complete "
+                        f"subject/verb/object: '{clean_loop[:80]}'")
         if kind in ("cta", "recap"):
             for bullet in (_field(scene, "bullets", ()) or ()):
                 if not re.match(r"^\d+\s*[·.)]", str(bullet).strip()):

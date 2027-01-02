@@ -7738,8 +7738,8 @@ def _flagship_proof_scene(topic: Topic, lesson: _Lesson,
     """The one proof beat: real code, or mechanism tradeoff/demo."""
     curiosity = getattr(topic, "content_kind", "coding") == "curiosity"
     if curiosity:
-        narration = _flagship_tradeoff_sentence(topic.tradeoff,
-                                                cap=8)
+        narration = str((board or {}).get("proof_line") or "") or \
+            _flagship_tradeoff_sentence(topic.tradeoff, cap=8)
         if narration.lower().count("choose") < 2:
             narration = _sentence(topic.tradeoff)
         labels = tuple(topic.diagram[:3]) or tuple(
@@ -7787,6 +7787,8 @@ def _loop_candidates(topic: Topic, lesson: _Lesson,
                      why_prefix: bool = True) -> list[str]:
     """Ranked loop sentences: complete bridge + concrete use."""
     curiosity = getattr(topic, "content_kind", "coding") == "curiosity"
+    if curiosity and (board or {}).get("loop_line"):
+        return [str(board["loop_line"])]
     if curiosity:
         ranked: list[tuple[float, str]] = []
         sources = [topic.bridge]
@@ -8107,10 +8109,7 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
     elif board and board.get("kind") == "deleted_files":
         # Sample39: narrate the mechanism the storyboard animates
         # (pointer removed, blocks remain, scan, overwrite).
-        authored_beats = (
-            "Delete removes the index pointer, not blocks.",
-            "Blocks remain free until a recovery scan finds them.",
-            "New files overwrite blocks; recovery is gone.")
+        authored_beats = _storyboard.DELETED_FILE_BEATS
     beat_candidates: list[list[str]] = []
     for i, point in enumerate(lesson.points[:3]):
         heading = _point_heading(point)
@@ -8150,11 +8149,17 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
         # Heading/on-screen label follows the spoken beat so
         # grounding QA and captions never describe a dropped
         # clause instead of the mechanism actually taught.
-        heading = _chip_label(beat)
+        # Authored mechanism headings are complete phrases, never
+        # a word-capped slice of the beat (sample42 point 2
+        # heading ended "scan finds", point 3 lost "New").
+        if board and board.get("kind") == "deleted_files":
+            heading = _storyboard.DELETED_FILE_HEADINGS[i]
+        else:
+            heading = _chip_label(beat)
         scenes.append(Scene(
             kind="point", heading=f"{i + 1}. {heading}",
             chapter=f"{i + 1}. {heading}",
-            body=_bullet(heading, 7),
+            body=heading,
             narration=leads[i] + beat,
             bullets=(f"{i + 1} / 3",)))
     # A beat that repeats the hook belief teaches nothing new:
@@ -8197,7 +8202,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                     break
     spoken = tuple(sc.narration for sc in scenes)
     proof_scene = _flagship_proof_scene(topic, lesson, board, spoken)
-    if any(_similar(proof_scene.narration, said) >= 0.55
+    if not (board or {}).get("proof_line") and any(
+            _similar(proof_scene.narration, said) >= 0.55
            for said in spoken):
         for candidate in _proof_candidates(topic, lesson, spoken):
             narration = candidate
@@ -8247,7 +8253,7 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
         loop = "That's why " + _lower_first(loop)
     scenes.append(Scene(
         kind="recap", heading="Loop", chapter="Loop",
-        body=_bullet(loop, 7), bullets=(), narration=loop))
+        body=loop.rstrip("."), bullets=(), narration=loop))
     labels = _flagship_comment_labels(topic, lesson, board)
     question = _flagship_comment_question(topic, lesson, board)
     scenes.append(Scene(
@@ -8306,7 +8312,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                 break
         # Proof: shorter tradeoff pair / proof candidate.
         proof = scenes[-3]
-        if curiosity and proof.kind == "diagram":
+        if curiosity and proof.kind == "diagram" and not \
+                (board or {}).get("proof_line"):
             for cap in (9, 8, 7, 6):
                 candidate = _flagship_tradeoff_sentence(
                     topic.tradeoff, cap=cap)
@@ -8537,7 +8544,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
         # Loop: next shorter complete bridge/application, plus
         # filler/article-compressed forms of the same sentence.
         recap = scenes[-2]
-        loop_pool_fit = list(loop_candidates) + [
+        loop_pool_fit = list(loop_candidates) if \
+            (board or {}).get("loop_line") else list(loop_candidates) + [
             _drop_filler(recap.narration, articles=True),
             _drop_trailing_pp(recap.narration),
             _drop_pp_variant(recap.narration),
@@ -8632,7 +8640,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                 f"{_m.group(2).split()[-1]}; choose "
                 f"{_m.group(3).split()[-1]} when "
                 f"{' '.join(_m.group(4).split()[-2:])}.")
-        shorter_loops = [c for c in loop_pool_fit
+        shorter_loops = [] if (board or {}).get("loop_line") else [
+            c for c in loop_pool_fit
                          if 5 <= len(c.split()) < recap.words
                          and _clean_words(c)
                          and _clean_words(c)[-1] not in (
@@ -8852,6 +8861,12 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
             # Last complete-sentence lever: filler/article
             # compression of hook/proof/loop (never truncation).
             for scene in (scenes[0], scenes[-3], scenes[-2]):
+                if scene.kind == "diagram" and \
+                        (board or {}).get("proof_line"):
+                    continue
+                if scene.kind == "recap" and \
+                        (board or {}).get("loop_line"):
+                    continue
                 compressed = _drop_filler(
                     scene.narration, articles=True)
                 # Preserve exact precious intro.
@@ -8860,7 +8875,9 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                         r"^Hi precious viewers\.?\s*",
                         "Hi precious viewers. ", compressed)
                 if len(compressed.split()) < scene.words and \
-                        compressed.rstrip().endswith((".", "?", "!")):
+                        compressed.rstrip().endswith((".", "?", "!")) and \
+                        not ("still be there" in scene.narration
+                             and "still" not in compressed):
                     scene.narration = compressed
                     progressed = True
                     break
@@ -8918,7 +8935,14 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
         progressed = False
         for scene in sorted(
                 (sc for sc in scenes if sc.kind in (
-                    "point", "diagram", "recap", "hook")),
+                    "point", "diagram", "recap", "hook")
+                 and not (authored_beats and sc.kind == "point")
+                 and not (sc.kind == "diagram" and
+                          (board or {}).get("proof_line"))
+                 and not (sc.kind == "recap" and
+                          (board or {}).get("loop_line"))
+                 and not (sc.kind == "hook" and
+                          "still be there" in sc.narration)),
                 key=lambda sc: -sc.words):
             for word in _droppable:
                 if scene.kind == "hook" and word == "actually" \
@@ -9001,6 +9025,7 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
         if extra:
             recap.narration = extra + " " + recap.narration
             recap.body = _bullet(extra, 7)
+    _clean_flagship_scene_text(result)
     return _naturalise_script_narration(result)
 
 
@@ -9050,6 +9075,16 @@ def _clean_flagship_scene_text(script: Script) -> None:
                 scene.body = script.title
         elif scene.kind in ("point", "fact", "pitfall", "chapter"):
             heading = re.sub(r"^\d+\.\s*", "", scene.heading).strip()
+            # Capitalise plain-word headings (sample42 lowercase
+            # slice); camelCase/code terms keep their casing.
+            first = heading.split()[0] if heading.split() else ""
+            if first.isalpha() and first.islower() and first not in (
+                    "unknown", "any", "null", "undefined", "true",
+                    "false", "this", "string", "number", "boolean",
+                    "void", "never"):
+                heading = heading[:1].upper() + heading[1:]
+                prefix = re.match(r"^\d+\.\s*", scene.heading)
+                scene.heading = (prefix.group(0) if prefix else "") + heading
             scene.body = _bullet(heading, 7)
             if scene.kind != "point":
                 scene.bullets = ()
@@ -9064,7 +9099,7 @@ def _clean_flagship_scene_text(script: Script) -> None:
         elif scene.kind == "recap":
             if script.format == "short":
                 scene.bullets = ()
-                scene.body = _bullet(scene.narration, 7)
+                scene.body = scene.narration.rstrip(".")
             else:
                 scene.body = "Checklist"
         elif scene.kind == "exercise":
@@ -9230,12 +9265,38 @@ def _finalise_flagship_long(script: Script, topic: Topic) -> Script:
             "next video" not in prefix.lower():
         prefix = (prefix + " The next lesson builds directly on "
                   "this one.").strip()
+    # Demo comment choices name the built pieces, not mangled
+    # checklist fragments ("canning server", Long18).
+    from .demos import get_demo as _get_demo
+    _demo = _get_demo(topic.slug)
+    if _demo is not None:
+        demo_labels = []
+        for block in _demo.blocks[:3]:
+            label = re.sub(
+                r"^(?:save to|store objects as|write|build|add)\s+",
+                "", block.title, flags=re.IGNORECASE).strip()
+            label = label[:1].lower() + label[1:]
+            if len(label.split()) < 2:
+                label += " example"
+            if _teaching_qa.semantic_label_reasons(label) or \
+                    label_fragment_reasons(label):
+                label = " ".join(label.split()[:2]) + " example"
+            demo_labels.append(label)
+        if len(demo_labels) == 3:
+            labels = demo_labels
     cta.kind = "cta"
     cta.heading = "Payoff & end screen"
-    cta.body = (f"Next lesson · Subscribe · Playlist · {WEBSITE} · "
-                "Instagram: scalewithtech.daily")
-    cta.bullets = ("Next lesson", "Subscribe", "Playlist",
-                   WEBSITE, "Instagram: scalewithtech.daily")
+    # Payoff content on screen (Long18 empty payoff): body is the
+    # spoken payoff, bullets are the labelled comment choices.
+    # End-screen nav lives in metadata/handle chip, not as the
+    # whole scene content.
+    cta.body = ((prefix or
+                 "The next lesson builds directly on this one.")
+                + f" Next lesson · Subscribe · Playlist · {WEBSITE} · "
+                  "Instagram: scalewithtech.daily")
+    cta.bullets = tuple(
+        f"{i + 1} · {label[:1].upper() + label[1:]}"
+        for i, label in enumerate(labels))
     cta.narration = (prefix + " " if prefix else "") + \
         _teaching_qa.standard_outro(labels, question=question)
     # Mid-video hook near the middle of the narration.

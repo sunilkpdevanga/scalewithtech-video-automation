@@ -2177,7 +2177,7 @@ _UI_MOCK_KEYWORDS = (
 )
 
 UI_MOCK_KINDS = ("camera_ocr", "spam_filter",
-                 "notification_system", "deleted_files",
+                 "notification_system", "deleted_files", "storage",
                  "physical",
                  "autoscale", "cache",
                  "diagram", "transform", "timer",
@@ -2333,6 +2333,13 @@ def ui_mock_kind(scene, topic=None) -> str:
     topic_tags = " ".join(getattr(topic, "tags", ()) or ()).lower() \
         if topic is not None else ""
     scene_kind = getattr(scene, "kind", "") or ""
+    # Storage lifetime mechanism (Long18): sessionStorage /
+    # localStorage / cookies never render the generic browser
+    # search mock ("how does this work / First result").
+    if re.search(r"sessionstorage|localstorage|web storage|"
+                 r"cookies? (?:the )?server|cookie jar",
+                 scene_primary + " " + topic_title):
+        return "storage"
     if _keyword_hits(_AUTOSCALE_STRONG, scene_primary) or (
             _keyword_hits(_AUTOSCALE_STRONG, topic_title + " " + topic_tags)
             and _keyword_hits(_AUTOSCALE_STRONG, scene_text)):
@@ -2428,7 +2435,7 @@ def _mock_pill(draw, box, text, scale, fill, text_color):
     _rounded(draw, [x0, y0, x1, y1], int((y1 - y0) / 2),
              fill=_rgba(fill, 255))
     _mock_text(draw, ((x0 + x1) / 2, (y0 + y1) / 2), text,
-               (x1 - x0) - int(24 * scale), int(27 * scale), scale,
+               (x1 - x0) - int(24 * scale), int(36 * scale), scale,
                text_color, anchor="mm")
 
 
@@ -2534,7 +2541,7 @@ def _mock_signup(draw, box, p, t, scale, colors, labels, stage):
     fit = _mock_text(draw, (field[0] + int(20 * scale),
                             (field[1] + field[3]) / 2), shown,
                      (field[2] - field[0]) - int(70 * scale),
-                     int(34 * scale), scale, colors["ink"], kind="mono")
+                     int(48 * scale), scale, colors["ink"], kind="mono")
     if not taken and int(t / 0.45) % 2 == 0:  # blinking cursor
         cx = field[0] + int(20 * scale) + fit["width"] + int(8 * scale)
         inset = min(int(16 * scale), (field[3] - field[1]) * 0.28)
@@ -5103,7 +5110,7 @@ def _mock_notification_system(draw, box, p, t, scale, colors, labels,
     """
     del labels, scene_text
     x0, y0, x1, y1 = (float(v) for v in box)
-    pad = int(14 * scale)
+    pad = int(8 * scale)
     ix0, iy0, ix1, iy1 = x0 + pad, y0 + pad, x1 - pad, y1 - pad
     width, height = ix1 - ix0, iy1 - iy0
     lo, hi = {1: (0.0, 0.36), 2: (0.34, 0.68),
@@ -5213,26 +5220,30 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
     pad = int(14 * scale)
     ix0, iy0, ix1, iy1 = x0 + pad, y0 + pad, x1 - pad, y1 - pad
     width, height = ix1 - ix0, iy1 - iy0
+    # Stage sync (sample42): hook=1 pointer/delete only (never
+    # overwritten on frame one), points 1/2/3, proof=4 scan ->
+    # overwrite, recap=2 free/scan. Stage 0 = full story (cover).
     lo, hi = {1: (0.0, 0.38), 2: (0.34, 0.68),
-              3: (0.66, 1.0)}.get(stage, (0.0, 1.0))
+              3: (0.66, 1.0), 4: (0.50, 1.0)}.get(
+                  stage, (0.0, 1.0))
     q = lo + (hi - lo) * clamp01(p)
     groups = _deleted_visible_groups(q)
     pulse = 0.5 + 0.5 * math.sin(t * 3.2)
 
     # Layout: index card left, drive blocks right, status pill
     # along the bottom. Shallow boxes shrink the card, not text.
-    status_h = max(int(54 * scale), int(height * 0.13))
-    main_y1 = iy1 - status_h - int(14 * scale)
-    card_w = width * (0.30 if width > height else 0.34)
-    card = (ix0, iy0 + height * 0.10, ix0 + card_w,
-            iy0 + height * 0.52)
-    grid_x0 = ix0 + card_w + width * 0.14
+    status_h = max(int(76 * scale), int(height * 0.14))
+    main_y1 = iy1 - status_h - int(16 * scale)
+    card_w = width * (0.34 if width > height else 0.37)
+    card = (ix0, iy0 + height * 0.06, ix0 + card_w,
+            iy0 + height * 0.58)
+    grid_x0 = ix0 + card_w + width * 0.07
     grid = (grid_x0, iy0, ix1, main_y1)
-    cols, rows = 4, 3
-    gap = int(12 * scale)
+    cols, rows = 3, 4
+    gap = int(14 * scale)
     cell_w = ((grid[2] - grid[0]) - gap * (cols - 1)) / cols
     cell_h = ((grid[3] - grid[1]) - gap * (rows - 1)) / rows
-    file_cells = {1, 2, 5, 6, 9}  # photo.jpg blocks
+    file_cells = {1, 2, 4, 5, 7}  # photo.jpg blocks
     delete_p = clamp01((q - 0.18) / 0.14)
     free_p = clamp01((q - 0.34) / 0.14)
     scan_p = clamp01((q - 0.50) / 0.16)
@@ -5286,7 +5297,7 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                           width=max(int(2 * scale), 1))
         if tag:
             _mock_text(draw, (cx, cy), tag, bw - int(10 * scale),
-                       int(26 * scale), scale, edge, anchor="mm",
+                       int(38 * scale), scale, edge, anchor="mm",
                        kind="mono")
     # Recovery scan sweep across the grid.
     if "scan" in groups:
@@ -5298,7 +5309,7 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                   width=max(int(5 * scale), 2))
         _mock_text(draw, (grid[0], grid[1] - int(6 * scale)),
                    "RECOVERY SCAN", grid[2] - grid[0],
-                   int(28 * scale), scale, colors["green"],
+                   int(40 * scale), scale, colors["green"],
                    anchor="lb", kind="mono")
 
     # Index card + pointer arrow to the file blocks.
@@ -5312,16 +5323,16 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                  width=max(int(4 * scale), 2))
         _mock_text(draw, ((cx0 + cx1) / 2, cy0 + (cy1 - cy0) * 0.24),
                    "INDEX", (cx1 - cx0) - int(20 * scale),
-                   int(30 * scale), scale, colors["cyan"],
+                   int(42 * scale), scale, colors["cyan"],
                    anchor="mm", kind="mono")
         _mock_text(draw, ((cx0 + cx1) / 2, cy0 + (cy1 - cy0) * 0.55),
                    "photo.jpg", (cx1 - cx0) - int(20 * scale),
-                   int(34 * scale), scale, colors["ink"],
+                   int(48 * scale), scale, colors["ink"],
                    anchor="mm")
         _mock_text(draw, ((cx0 + cx1) / 2, cy0 + (cy1 - cy0) * 0.82),
                    "pointer → blocks",
                    (cx1 - cx0) - int(20 * scale),
-                   int(25 * scale), scale, colors["muted"],
+                   int(36 * scale), scale, colors["muted"],
                    anchor="mm")
         ax, ay = cx1 + int(8 * scale), (cy0 + cy1) / 2
         bx, by = grid[0] - int(10 * scale), grid[1] + cell_h * 1.5
@@ -5348,7 +5359,7 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                     scale, delete_p)
             _mock_text(draw, ((cx0 + cx1) / 2, cy0 - int(10 * scale)),
                        "DELETED", (cx1 - cx0),
-                       int(30 * scale), scale, colors["red"],
+                       int(42 * scale), scale, colors["red"],
                        anchor="mb", kind="mono")
 
     # Recovery-scan card fills the index card's space once the
@@ -5362,7 +5373,7 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                  width=max(int(4 * scale), 2))
         _mock_text(draw, ((cx0 + cx1) / 2, cy0 + (cy1 - cy0) * 0.24),
                    "RECOVERY", (cx1 - cx0) - int(20 * scale),
-                   int(30 * scale), scale, colors["green"],
+                   int(42 * scale), scale, colors["green"],
                    anchor="mm", kind="mono")
         _mock_text(draw, ((cx0 + cx1) / 2, cy0 + (cy1 - cy0) * 0.55),
                    "scan finds", (cx1 - cx0) - int(20 * scale),
@@ -5370,7 +5381,7 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                    anchor="mm")
         _mock_text(draw, ((cx0 + cx1) / 2, cy0 + (cy1 - cy0) * 0.82),
                    "orphan blocks", (cx1 - cx0) - int(20 * scale),
-                   int(25 * scale), scale, colors["muted"],
+                   int(36 * scale), scale, colors["muted"],
                    anchor="mm")
 
     # New file arriving to overwrite.
@@ -5385,11 +5396,11 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                                int(180 + 70 * pulse)),
                  width=max(int(4 * scale), 2))
         _mock_text(draw, (nx + nw / 2, ny + nh * 0.32), "NEW FILE",
-                   nw - int(20 * scale), int(30 * scale), scale,
+                   nw - int(20 * scale), int(42 * scale), scale,
                    colors["violet"], anchor="mm", kind="mono")
         _mock_text(draw, (nx + nw / 2, ny + nh * 0.68),
                    "video.mp4", nw - int(20 * scale),
-                   int(32 * scale), scale, colors["ink"],
+                   int(46 * scale), scale, colors["ink"],
                    anchor="mm")
 
     # Status pill: the one line that names the current beat.
@@ -5415,10 +5426,76 @@ def _mock_deleted_files(draw, box, p, t, scale, colors, labels,
                scale, (16, 18, 28), color)
 
 
+def _mock_storage(draw, box, p, t, scale, colors, labels,
+                  stage, scene_text=""):
+    """Three storage lifetimes, animated (Long18).
+
+    TAB sessionStorage draft (survives reload, gone on tab
+    close) · BROWSER localStorage theme (persists restart) ·
+    SERVER cookie lang=en (sent with requests). Never the
+    generic browser search-results mock.
+    """
+    del labels, scene_text, stage
+    x0, y0, x1, y1 = (float(v) for v in box)
+    pad = int(14 * scale)
+    ix0, iy0, ix1, iy1 = x0 + pad, y0 + pad, x1 - pad, y1 - pad
+    width, height = ix1 - ix0, iy1 - iy0
+    pulse = 0.5 + 0.5 * math.sin(t * 3.4)
+    cards = [
+        ("TAB", "sessionStorage", 'draft = "half-written post"',
+         "reload: kept · tab close: gone", colors["cyan"]),
+        ("BROWSER", "localStorage", 'theme = "dark"',
+         "restart: still there", colors["amber"]),
+        ("SERVER", "cookie", "lang=en",
+         "sent with every request", colors["green"]),
+    ]
+    gap = int(22 * scale)
+    card_w = (width - gap * 2) / 3
+    card_h = min(height * 0.78, card_w * 1.05)
+    top = iy0 + (height - card_h) / 2
+    active = min(int(clamp01(p) * 3), 2)
+    unit = min(scale, max(card_h / 260.0, 0.9))
+    for i, (scope, name, value, life, color) in enumerate(cards):
+        cx0 = ix0 + i * (card_w + gap)
+        reveal = ease_out_back(clamp01((p - i * 0.16) / 0.24))
+        if reveal <= 0:
+            continue
+        cy0 = top + (1 - reveal) * int(40 * scale)
+        is_active = i == active
+        _rounded(draw, [cx0, cy0, cx0 + card_w, cy0 + card_h],
+                 int(24 * scale), fill=(16, 20, 32, 245),
+                 outline=_rgba(color, int(
+                     (170 + 85 * pulse) if is_active else 150)),
+                 width=max(int((5 if is_active else 3) * scale), 2))
+        _mock_text(draw, (cx0 + card_w / 2, cy0 + card_h * 0.16),
+                   scope, card_w - int(24 * scale),
+                   int(40 * unit), unit, color, anchor="mm",
+                   kind="mono")
+        _mock_text(draw, (cx0 + card_w / 2, cy0 + card_h * 0.38),
+                   name, card_w - int(24 * scale),
+                   int(44 * unit), unit, colors["ink"],
+                   anchor="mm")
+        _mock_text(draw, (cx0 + card_w / 2, cy0 + card_h * 0.60),
+                   value, card_w - int(24 * scale),
+                   int(34 * unit), unit, color, anchor="mm",
+                   kind="mono")
+        _mock_label(draw, (cx0 + int(24 * scale),
+                           cy0 + card_h * 0.84),
+                    life, card_w - int(48 * scale),
+                    card_h * 0.24, int(34 * unit), unit,
+                    colors["muted"])
+        if i < 2:
+            ax = cx0 + card_w + gap / 2
+            ay = cy0 + card_h / 2
+            draw.line([(ax - gap * 0.32, ay), (ax + gap * 0.32, ay)],
+                      fill=_rgba(colors["amber"], 220),
+                      width=max(int(5 * scale), 2))
+
+
 _MOCK_DRAWERS = {
     "camera_ocr": _mock_camera_ocr, "spam_filter": _mock_spam_filter,
     "notification_system": _mock_notification_system,
-    "deleted_files": _mock_deleted_files,
+    "deleted_files": _mock_deleted_files, "storage": _mock_storage,
     "physical": _mock_physical,
     "autoscale": _mock_autoscale, "cache": _mock_cache,
     "diagram": _mock_diagram,
@@ -5445,12 +5522,16 @@ def draw_ui_mock(img, box, kind, t, duration, scale, variant,
         return
     colors = _c(variant)
     span = max(min(duration * 0.72, duration - 0.35), 0.8)
+    if kind in storyboard.AUTHORED_MECHANISM_KINDS and duration > 10:
+        # Long scenes: mechanism story lands in ~3s, then pulses;
+        # never one card alone for half a 20s scene (Long18).
+        span = min(span, 3.4)
     p = clamp01((t - 0.2) / span)
     bob = math.sin(t * 1.5) * 3 * scale
     drawer = _MOCK_DRAWERS.get(kind, _mock_diagram)
     draw = ImageDraw.Draw(img, "RGBA")
     if kind in ("camera_ocr", "spam_filter", "notification_system",
-                "deleted_files", "physical",
+                "deleted_files", "storage", "physical",
                 "autoscale", "cache",
                 "database", "diagram", "chart",
                 "transform", "timer", "debounce", "test"):
@@ -5675,6 +5756,9 @@ class SceneAnimator:
             span_fraction = REVEAL_SPAN_BY_FORMAT.get(
                 self.spec.name, REVEAL_SPAN_FRACTION)
         end = max(self.duration * span_fraction, base + 0.4)
+        # Cards present early even in long scenes (Long18 CTA
+        # showed one empty card for most of the scene).
+        end = min(end, base + 3.2)
         if self.spec.is_short:
             # 42-55s Short, slower voice: items stagger ~0.65s apart
             # and finish early; the UI mock story carries the rest of
@@ -5752,11 +5836,13 @@ class SceneAnimator:
         x0, _, x1, _ = self.content
         scale = self.scale
         size = start_size or int((64 if self.spec.is_short else 62) * scale)
-        box_h = int(210 * scale) if self.spec.is_short else int(150 * scale)
+        # Long18: heading must fit whole (two lines) and be fully
+        # present early — never "Run it: the" / "always" clipped
+        # by a shallow box or a slow word reveal.
+        box_h = int(240 * scale) if self.spec.is_short else int(260 * scale)
         fit = self._add_words(complete_label(text),
                               (x0, top, x1, top + box_h), size,
-                              int(34 * scale), 0.25,
-                              min(self.duration * 0.3, 2.2))
+                              int(34 * scale), 0.05, 0.75)
         bar_y = top + fit["height"] + int(26 * scale)
         self._accent_bar(x0, bar_y, int(190 * scale), start=0.35)
         return bar_y + int(44 * scale)
@@ -5853,10 +5939,28 @@ class SceneAnimator:
                               "dist": int(28 * scale)})
         return h
 
+    def _mechanism_stage(self, kind, stage=None):
+        """Scene-synced storyboard stage (sample42).
+
+        Deleted-files: hook shows pointer/delete only, proof
+        scans then overwrites, recap holds free/scan; stage 0
+        (full story ending overwritten) is cover-only and must
+        never be the hook/first frame. Other kinds keep the
+        caller's stage (points pass 1/2/3 explicitly)."""
+        if stage:
+            return stage
+        if kind != "deleted_files":
+            return stage or 0
+        return {"hook": 1, "diagram": 4, "recap": 2,
+                "cta": 2, "chapter": 1, "roadmap": 1,
+                "pitfall": 3, "fact": 2, "exercise": 2}.get(
+                    self.scene.kind, 1)
+
     def _add_ui_mock(self, box, labels=(), stage=0, kind=None,
                      t_offset=0.0):
         """Register the animated UI story for this scene."""
         kind = kind or ui_mock_kind(self.scene, self.topic)
+        stage = self._mechanism_stage(kind, stage)
         # Scene/topic wording travels with the mock so a chart parses
         # real measured percentages from the lesson text itself, not
         # only from the (often percentage-free) labels.
@@ -6005,6 +6109,29 @@ class SceneAnimator:
                 strip_h = 0
                 self.mechanism_kind = "comment_choice_story"
             cards_bottom = y1 - int(96 * scale) - strip_h - int(16 * scale)
+            # Payoff content card (Long18 empty payoff): the spoken
+            # payoff sentence, large, above the comment choices.
+            payoff = (scene.body or "").strip().split(
+                " Next lesson ·")[0].strip()
+            if payoff:
+                payoff_h = int(min(190 * scale,
+                                   max(120 * scale,
+                                       (cards_bottom - top) * 0.34)))
+                panel = glass_panel_sprite(
+                    int(x1 - x0), payoff_h, scale, self.variant,
+                    accent=self.colors["cyan"],
+                    radius=int(28 * scale), fill_alpha=238)
+                self.elements.append({
+                    "sprite": panel, "x": x0, "y": top,
+                    "start": 0.1, "dur": 0.5, "mode": "pop",
+                    "dist": int(30 * scale)})
+                self._add_words(
+                    payoff,
+                    (x0 + int(40 * scale), top + int(26 * scale),
+                     x1 - int(32 * scale), top + payoff_h
+                     - int(20 * scale)),
+                    int(52 * scale), int(32 * scale), 0.08, 0.8)
+                top += payoff_h + int(24 * scale)
             # Numbered so Comment 1/2/3 meanings read beside numbers
             # on long-form too; website is pages.dev on screen.
             self.greeting = greeting_text(scene, outro=True)
@@ -6025,6 +6152,7 @@ class SceneAnimator:
                 label=f"Subscribe · {DISPLAY_WEBSITE}")
             self.cta_layout = {"labels": cta_choice_labels(scene),
                                "website": DISPLAY_WEBSITE,
+                               "payoff": payoff,
                                "greeting": self.greeting}
         elif kind == "cta":
             self._build_cta(x0, y0, x1, y1)
@@ -6069,7 +6197,7 @@ class SceneAnimator:
                 size = int((66 if heading_in_title
                             else 44 if body_is_new else 52) * scale)
             else:
-                size = int(48 * scale)
+                size = int(42 * scale)
             fit = self._add_words(
                 lesson_title, (x0, y, x1, y + int(210 * scale)),
                 size, int(32 * scale), -0.95, 0.35,
@@ -6088,7 +6216,9 @@ class SceneAnimator:
             huge = words[huge_i].strip(":")
             after = " ".join(words[huge_i + 1:])
             huge_w = (x1 - x0) - (int(56 * scale) if self.spec.is_short else 0)
-            huge_cap = int((132 if body_is_new else 210) * scale)
+            huge_cap = int((132 if body_is_new else
+                            96 if not self.spec.is_short and title_shown
+                            else 210) * scale)
             huge_fit = fit_single_line(huge, huge_w, huge_cap,
                                        int(64 * scale))
             huge_h = int(huge_fit["size"] * 1.32)
@@ -6115,12 +6245,22 @@ class SceneAnimator:
         # Reserve the lower frame for the UI story; body (false belief
         # etc.) only renders when it adds information AND fits above
         # the mock without crowding.
+        authored = ui_mock_kind(scene, self.topic) in \
+            storyboard.AUTHORED_MECHANISM_KINDS and not body_is_new
         if self.spec.is_short:
-            mock_h = int(min((y1 - y0) * 0.46,
-                             (350 if body_is_new else 470) * scale))
+            # Large mechanism stage (sample42 tiny mock): authored
+            # storyboards take ~62% of the content height; the
+            # title/hook text above stays compact.
+            mock_h = int(min((y1 - y0) * (0.62 if authored else 0.46),
+                             (610 if authored else
+                              350 if body_is_new else 470) * scale))
         else:
-            mock_h = int(min((y1 - y0) * 0.44, 460 * scale))
-        mock_box = (x0, y1 - mock_h, x1, y1)
+            mock_h = int(min((y1 - y0) * (0.58 if authored else 0.44),
+                             (520 if authored else 460) * scale))
+        # Never overlap title/hook heading (Long18 WRONG clipped
+        # by the mock): mock starts below the heading block.
+        mock_top = max(y1 - mock_h, y + int(24 * scale))
+        mock_box = (x0, mock_top, x1, y1)
         body_shown = False
         if body_is_new and mock_box[1] - y > int(150 * scale):
             body_shown = True
@@ -6144,7 +6284,9 @@ class SceneAnimator:
         # the thumbnail already shows the story, not an empty phone.
         labels = list(scene.bullets) or list(
             getattr(self.topic, "diagram", ()) or ())
-        self._add_ui_mock(mock_box, labels=labels, stage=0, t_offset=1.9)
+        self._add_ui_mock(
+            mock_box, labels=labels, stage=0,
+            t_offset=2.2 if authored else 1.9)
         self.hook_layout = {
             "title_bottom": y, "roadmap_y": y1, "category_chip": None,
             "lesson_title": title_shown, "title_count": 1 if title_shown else 0,
@@ -6182,7 +6324,9 @@ class SceneAnimator:
                 "y": y0 - int(26 * scale), "start": 0.08, "dur": 0.55,
                 "mode": "slam", "dist": int(30 * scale), "depth": 0.9})
             label_x = x0 + int(150 * scale)
-        if point_no is not None and len(label) > 26:
+        if point_no is not None and kind == "point":
+            # Body panel carries the full heading; label is the
+            # consistent key-idea tag (sample42 point 3 differed).
             label = f"Key idea {point_no}"
         dots_w = int(190 * scale) if fraction_early else 0
         label_h = self._label(label, accent, label_x, y0 + int(34 * scale),
@@ -6206,11 +6350,19 @@ class SceneAnimator:
         # Animated UI story under the body card (sample22: point
         # scenes were pure text + equalizer). Stat/exercise scenes
         # already carry a visual, so they keep their reserve.
+        authored = ui_mock_kind(scene, self.topic) in \
+            storyboard.AUTHORED_MECHANISM_KINDS
         mock_h = 0
         if not stat and kind != "exercise" and content_h > 520 * scale:
-            mock_h = int(min(content_h * (0.40 if self.spec.is_short
-                                          else 0.34),
-                             (440 if self.spec.is_short else 340) * scale))
+            if authored and self.spec.is_short:
+                mock_h = int(min(content_h * 0.62, 610 * scale))
+            elif authored:
+                mock_h = int(min(content_h * 0.56, 430 * scale))
+            else:
+                mock_h = int(min(content_h * (0.40 if self.spec.is_short
+                                              else 0.34),
+                                 (440 if self.spec.is_short else 340)
+                                 * scale))
         bottom_reserve = int(min((230 if stat else 170) * scale,
                                  content_h * 0.30))
         if mock_h:
@@ -6219,6 +6371,15 @@ class SceneAnimator:
             bottom_reserve = int(min(430 * scale, content_h * 0.42))
         body_top = y0 + label_h + int(86 * scale)
         body_bottom = y1 - bottom_reserve
+        duplicate_body = text_duplicates(
+            body, re.sub(r"^\d+\.\s*", "", scene.heading or ""))
+        if duplicate_body and mock_h:
+            # Heading already on screen; give the mechanism the
+            # panel's space instead of an empty duplicate card.
+            mock_h = int(min(content_h * 0.72,
+                             mock_h + int(220 * scale)))
+            bottom_reserve = mock_h + int(24 * scale)
+            body_bottom = y1 - bottom_reserve
         self._ring(x1 - int(110 * scale), (body_top + body_bottom) / 2,
                    int(230 * scale))
         # Measure first so the kinetic block can be vertically centered.
@@ -6229,9 +6390,13 @@ class SceneAnimator:
         centered_top = body_top + max((body_bottom - body_top - probe["height"]) / 2, 0)
         # Glass panel behind the body fills the middle of the safe zone
         # so short point scenes don't leave a large empty band.
-        panel_h = max(min(body_bottom - body_top,
-                      max(probe["height"] + int(150 * scale),
-                          int((y1 - y0) * 0.42))), int(60 * scale))
+        panel_h = int(70 * scale) if duplicate_body else max(
+            min(body_bottom - body_top,
+                      max(probe["height"] + int(
+                              (70 if authored else 150) * scale),
+                          int((y1 - y0) * (0.20 if authored
+                                            else 0.42)))),
+                      int(60 * scale))
         panel_y = body_top + max((body_bottom - body_top - panel_h) / 2, 0)
         panel = glass_panel_sprite(int(x1 - x0), int(panel_h), scale,
                                    self.variant, accent=accent,
@@ -6240,15 +6405,20 @@ class SceneAnimator:
         _rounded(pdraw, 
             [1, int(24 * scale), int(10 * scale), panel.height - int(24 * scale)],
             radius=int(5 * scale), fill=_rgba(accent, 235))
-        self.elements.append({"sprite": panel, "x": x0, "y": panel_y,
-                              "start": 0.3, "dur": 0.55, "mode": "pop",
-                              "dist": int(36 * scale)})
+        if not duplicate_body:
+            self.elements.append({"sprite": panel, "x": x0, "y": panel_y,
+                                  "start": 0.3, "dur": 0.55, "mode": "pop",
+                                  "dist": int(36 * scale)})
         words_before = len(self.word_elements)
-        self._add_words(body, (x0 + int(44 * scale), centered_top,
-                               x1 - int(28 * scale), body_bottom),
-                        int((84 if self.spec.is_short else 72) * scale),
-                        int(38 * scale), 0.4,
-                        min(self.duration * 0.38, 6.0))
+        # Heading/body fully present early (sample42 point 2 panel
+        # was empty at the contact frame): reveal in ~1s, then the
+        # mechanism stage carries the scene.
+        if not duplicate_body:
+            self._add_words(body, (x0 + int(44 * scale), centered_top,
+                                   x1 - int(28 * scale), body_bottom),
+                            int((84 if self.spec.is_short else 72) * scale),
+                            int(38 * scale), 0.12,
+                            min(self.duration * 0.30, 1.1))
         if self.duration > 12:
             body_words = self.word_elements[words_before:]
             cycle_start = max((el["start"] for el in body_words), default=0) + 1.2
@@ -6485,8 +6655,13 @@ class SceneAnimator:
                          int(32 * scale), line_spacing=1.16)
         take_h = int(min(max(probe["height"] + int(72 * scale),
                              int(150 * scale)), int(320 * scale)))
-        strip_h = int(min(320 * scale,
-                          max(240 * scale, (y1 - y0) * 0.30)))
+        authored = ui_mock_kind(scene, self.topic) in \
+            storyboard.AUTHORED_MECHANISM_KINDS
+        strip_h = int(min((470 if authored and self.spec.is_short
+                           else 320) * scale,
+                          max(240 * scale, (y1 - y0) *
+                              (0.46 if authored and self.spec.is_short
+                               else 0.30))))
         stack_h = int(118 * scale) + take_h + int(36 * scale) + \
             len(labels) * int(92 * scale) + strip_h + int(18 * scale)
         take_top = y0 + int(118 * scale) + max(
@@ -6506,8 +6681,8 @@ class SceneAnimator:
                         (x0 + int(44 * scale), take_top + int(34 * scale),
                          x1 - int(32 * scale), take_top + take_h - int(24 * scale)),
                         int((58 if self.spec.is_short else 52) * scale),
-                        int(32 * scale), 0.25,
-                        min(self.duration * 0.3, 1.4))
+                        int(32 * scale), 0.12,
+                        min(self.duration * 0.3, 0.9))
         # Small numbered labels: one compact row each, staggered fast.
         label_top = take_top + take_h + int(36 * scale)
         # Strip yields before numbered labels overlap it.

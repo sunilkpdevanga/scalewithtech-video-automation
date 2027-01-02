@@ -176,13 +176,31 @@ DELETED_FILE_STEPS = (
      ("overwrite", "overwrites", "overwritten", "new file",
       "new files", "gone")),
 )
-DELETED_FILE_HOOK = "Deleted that file? Its blocks may still be there."
+DELETED_FILE_HOOK = "Deleted it? Blocks may still be there."
 DELETED_FILE_THUMBNAIL = "DELETED ≠ GONE"
 DELETED_FILE_COMMENT = "What surprised?"
 DELETED_FILE_COMMENT_LABELS = (
     "pointer removed", "blocks remain", "overwrite destroys")
 DELETED_FILE_APPLICATION = (
     "Stop using the drive; scan before overwriting.")
+# Sample42: authored Short lines are complete and fit-protected.
+# Compression had produced "choose when privacy matters", a
+# heading ending "scan finds", lowercase "files overwrite" and
+# a loop takeaway that read as the fragment "That is why".
+DELETED_FILE_BEATS = (
+    "Delete removes the pointer, not the blocks.",
+    "Blocks stay free until recovery scans find them.",
+    "New files overwrite blocks; recovery ends.")
+DELETED_FILE_HEADINGS = (
+    "Pointer removed, blocks stay",
+    "Free blocks can be scanned",
+    "Overwrite ends recovery")
+DELETED_FILE_PROOF = (
+    "Choose stopping when recovery matters; "
+    "choose erasure when privacy matters.")
+DELETED_FILE_LOOP = (
+    "That is why file-system code separates pointers "
+    "from blocks.")
 
 # Authored mechanism storyboards stage ONE mechanism across scenes
 # (each point stage emphasises its own beat), so repeating their
@@ -190,7 +208,7 @@ DELETED_FILE_APPLICATION = (
 # generic mock in (nearly) every scene is the sample39 defect.
 AUTHORED_MECHANISM_KINDS = frozenset({
     "camera_ocr", "spam_filter", "notification_system",
-    "deleted_files", "physical", "autoscale", "cache"})
+    "deleted_files", "storage", "physical", "autoscale", "cache"})
 # Dashboard/App stock pictures. Diagram/transform/timer/debounce/
 # test are staged mechanism mocks whose labels and stages change
 # per beat, so repeating those kinds is not the sample39 defect.
@@ -378,6 +396,8 @@ def storyboard_for(topic) -> dict | None:
             "comment_question": DELETED_FILE_COMMENT,
             "comment_labels": list(DELETED_FILE_COMMENT_LABELS),
             "application_line": DELETED_FILE_APPLICATION,
+            "proof_line": DELETED_FILE_PROOF,
+            "loop_line": DELETED_FILE_LOOP,
             "thumbnail_kind": "deleted_files",
         }
     if is_camera_ocr(topic):
