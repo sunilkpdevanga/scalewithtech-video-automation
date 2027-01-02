@@ -1128,6 +1128,56 @@ CANONICAL_LESSONS += (
         "lives in captured variables between renders.",
     ),
     _lesson(
+        "prototype-chain", "Prototype Chain Lookup",
+        ("prototype chain", "prototype lookup", "object.prototype",
+         "array.prototype", "object.create", "__proto__"),
+        "Why dog.legs Works When dog Never Defined legs",
+        "Your dog.legs read works though dog never defined legs.",
+        "A property read that succeeds on an object which never "
+        "defined that property looks like magic, and the same "
+        "mechanism explains why arrays have map and filter without "
+        "carrying copies. It also explains the production bug where "
+        "mutating one shared prototype changes behaviour for every "
+        "object that inherits from it.",
+        ("JavaScript checks the object itself first, then follows "
+         "its prototype link, repeating the search until the "
+         "property is found or the chain reaches null.",
+         "Arrays inherit map and filter from Array.prototype, so "
+         "methods are shared through the chain instead of copied "
+         "into every array instance.",
+         "Writing a property creates or updates an own property "
+         "and shadows the inherited one, while changing the "
+         "shared prototype alters reads for inheriting objects."),
+        "Object.create(animal) makes animal the prototype of dog, "
+        "so dog.legs reads four through the chain while "
+        "Object.hasOwn(dog, \"legs\") still returns false.",
+        "const animal = { legs: 4 };\n"
+        "const dog = Object.create(animal);\n"
+        "dog.name = \"Rex\";\n"
+        "console.log(dog.legs); // 4, found on animal\n"
+        "console.log(Object.hasOwn(dog, \"legs\")); // false\n"
+        "console.log([1, 2].map(n => n * 2)); // Array.prototype",
+        "javascript",
+        ("Object.create sets animal as dog's prototype, so the "
+         "legs lookup climbs one link and finds four there.",
+         "Object.hasOwn proves legs is inherited, not own: the "
+         "read succeeds while ownership stays with animal.",
+         "The array line shows the same chain at work, because "
+         "map lives on Array.prototype, not on each array."),
+        ("Polluting built-in prototypes breaks enumeration and "
+         "surprises library code that expects clean objects.",
+         "Assuming an inherited property is own data, then "
+         "serialising or copying the object and losing it."),
+        ("Check own properties with Object.hasOwn",
+         "Follow the chain until null",
+         "Never mutate shared prototypes",
+         "Use Object.create deliberately"),
+        "Property lookup becomes a visible walk: own object, "
+        "prototype links, then null — no magic left.",
+        "Class syntax is prototype inheritance underneath: methods "
+        "declared in a class body live on the prototype object.",
+    ),
+    _lesson(
         "event-loop", "The Event Loop",
         ("event loop", "microtask", "macrotask"),
         "Why Promises Beat setTimeout(0): The Event Loop in One Picture",
@@ -2748,7 +2798,7 @@ def _lesson_for(topic: Topic) -> _Lesson:
     pitfalls: list[str] = []
     if canonical is not None:
         pitfalls.extend(_sentence(p) for p in canonical.pitfalls)
-    if len(misconception.split()) >= 5 and all(
+    if len(pitfalls) < 2 and len(misconception.split()) >= 5 and all(
             _similar(misconception, p) < 0.65 for p in pitfalls):
         pitfalls.append(_sentence(misconception))
     if not pitfalls:
@@ -5029,6 +5079,17 @@ def _spoken_natural(text: str) -> str:
                         "scalewithtech.pages.dev")
     text = text.replace("Scalewithtech.daily", "scalewithtech.daily")
     return text
+
+
+def _semantic_reasons_spoken(kind: str, text: str) -> list[str]:
+    """Semantic QA on the form actually spoken.
+
+    Naturalisation contracts "That is why" to "That's why",
+    dropping a word after fit checks ran; judging the contracted
+    form keeps a 7-word loop from shipping as a 6-word fragment.
+    """
+    return _teaching_qa.semantic_completeness_reasons(
+        [{"kind": kind, "narration": _spoken_natural(text)}])
 
 
 def _split_breathable(sentence: str, limit: int) -> list[str]:
@@ -7463,7 +7524,25 @@ def _tradeoff_rule_candidates(part: str) -> list[tuple[float, str]]:
         if len(cand) == 1 and cand[0].lower() in (
                 "mode", "phone", "camera", "file", "data",
                 "speed", "time", "way", "thing", "option",
-                "setting", "feature", "it", "this", "that"):
+                "setting", "feature", "it", "this", "that", "one"):
+            continue
+        # A lone comparative dropped its noun ("choose slimmer
+        # when...", "choose higher when..."): the option must
+        # name what is slimmer/higher, so keep adjective + noun.
+        if len(cand) == 1 and len(x_words) >= 2 and \
+                cand[0].lower() in (
+                    "better", "bigger", "smaller", "faster",
+                    "slower", "stronger", "weaker", "slimmer",
+                    "higher", "lower", "larger", "thinner",
+                    "thicker", "wider", "narrower", "brighter",
+                    "darker", "cheaper", "pricier", "lighter",
+                    "heavier", "quieter", "louder", "sharper",
+                    "smoother", "rougher", "hotter", "colder",
+                    "warmer", "cooler", "longer", "shorter",
+                    "deeper", "shallower", "fuller", "emptier",
+                    "cleaner", "dirtier", "safer", "riskier",
+                    "richer", "poorer", "older", "newer",
+                    "secure", "safe"):
             continue
         x_candidates.append(cand)
     y_words = [w for w in y_raw.split()
@@ -7860,7 +7939,8 @@ def _loop_candidates(topic: Topic, lesson: _Lesson,
                     r"\b(wrong|actually)\b", candidate,
                     re.IGNORECASE):
                 candidate = "Actually, " + _lower_first(candidate)
-            if candidate not in out:
+            if candidate not in out and not \
+                    _semantic_reasons_spoken("recap", candidate):
                 out.append(candidate)
         return out or [_sentence(topic.bridge)]
     application = str((board or {}).get("application_line") or "")
@@ -8233,7 +8313,9 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
             if c.lower().startswith("actually,") else c
             for c in loop_candidates]
     loop_pool = [c for c in loop_candidates
-                 if len(c.split()) >= 6] or loop_candidates
+                 if len(c.split()) >= 6 and not
+                 _semantic_reasons_spoken("recap", c)] \
+        or loop_candidates
     if not causal_elsewhere and re.search(
             r"\bwhy\b", title, re.IGNORECASE):
         causal_pool = [c for c in loop_pool if re.search(
@@ -8346,7 +8428,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                     progressed = True
                     break
         elif proof.kind in ("diagram", "fact", "chapter") \
-                and proof.words > 6:
+                and proof.words > 6 and not \
+                (board or {}).get("proof_line"):
             # Never replace proof with meta narration ("Picture
             # order on screen"); only a shorter complete authored
             # candidate may fit the band.
@@ -8680,9 +8763,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                              r"programmers?|engineers?|check|watch|"
                              r"try|choose|you|your|queue|workers?)\b",
                              c, re.IGNORECASE)
-                         and not _teaching_qa.
-                         semantic_completeness_reasons(
-                             [{"kind": "recap", "narration": c}])
+                         and not _semantic_reasons_spoken(
+                             "recap", c)
                          and _clean_words(c) != _clean_words(
                              recap.narration)[:len(_clean_words(c))]]
         if shorter_loops:
@@ -8876,6 +8958,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                         "Hi precious viewers. ", compressed)
                 if len(compressed.split()) < scene.words and \
                         compressed.rstrip().endswith((".", "?", "!")) and \
+                        not _semantic_reasons_spoken(
+                            scene.kind, compressed) and \
                         not ("still be there" in scene.narration
                              and "still" not in compressed):
                     scene.narration = compressed
@@ -8891,8 +8975,37 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
             re.IGNORECASE):
         recap = scenes[-2]
         if not recap.narration.lower().startswith("that's why"):
-            recap.narration = "That's why " + _lower_first(
+            prefixed = "That's why " + _lower_first(
                 recap.narration)
+            if _semantic_reasons_spoken("recap", prefixed):
+                # Too short/broken to carry the cause: use the
+                # shortest complete authored loop candidate.
+                longer = [c for c in loop_candidates
+                          if not _semantic_reasons_spoken(
+                              "recap", c)]
+                if not longer:
+                    # Full authored bridge/payoff carries the
+                    # cause when every compressed loop is too
+                    # short to prefix ("That's why developers
+                    # add same redundancy" -> full bridge).
+                    for source in (getattr(topic, "bridge", ""),
+                                   lesson.payoff):
+                        if source:
+                            candidate = "That's why " + \
+                                _lower_first(_sentence(source))
+                            if not _semantic_reasons_spoken(
+                                    "recap", candidate):
+                                longer = [candidate]
+                                break
+                if longer:
+                    prefixed = min(
+                        longer, key=lambda c: len(c.split()))
+                    if not re.search(
+                            r"that(?:'s| is) why", prefixed,
+                            re.IGNORECASE):
+                        prefixed = "That's why " + _lower_first(
+                            prefixed)
+            recap.narration = prefixed
             recap.body = _bullet(recap.narration, 7)
     # Post-fit modifier drop: myth/why prefixes can push a fitted
     # script back over 45s; drop one validated modifier at a time.
@@ -8928,7 +9041,8 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
         "hard", "fake", "real", "urgent",
         "similar", "pending", "same", "those", "these", "some", "own",
         "mutable", "shared", "rendered", "binary", "alternative",
-        "browser", "only", "next", "one")
+        "browser", "only", "next", "one", "main", "shared",
+        "recently", "separate")
     guard = 0
     while result.estimated_seconds() > 44.85 and guard < 24:
         guard += 1
@@ -8968,9 +9082,7 @@ def _finalise_flagship_short(script: Script, topic: Topic) -> Script:
                 if scene.kind == "hook" and not variant.startswith(
                         "Hi precious viewers."):
                     continue
-                if _teaching_qa.semantic_completeness_reasons(
-                        [{"kind": scene.kind,
-                          "narration": variant}]):
+                if _semantic_reasons_spoken(scene.kind, variant):
                     continue
                 if _teaching_qa.point_fragment_reasons(variant):
                     continue

@@ -1177,7 +1177,14 @@ def semantic_completeness_reasons(scenes: list) -> list[str]:
                     f"'{text.strip()[:80]}'")
             if text == narration and re.search(
                     r"\bchoose\s+(?:secure|safe|better|bigger|"
-                    r"smaller|faster|slower|stronger|weaker)\s+when\b",
+                    r"smaller|faster|slower|stronger|weaker|slimmer|"
+                    r"higher|lower|larger|thinner|thicker|wider|"
+                    r"narrower|brighter|darker|cheaper|pricier|"
+                    r"lighter|heavier|quieter|louder|sharper|"
+                    r"smoother|rougher|hotter|colder|warmer|cooler|"
+                    r"longer|shorter|deeper|shallower|fuller|"
+                    r"emptier|cleaner|dirtier|safer|riskier|"
+                    r"richer|poorer|older|newer|one)\s+when\b",
                     lowered):
                 reasons.append(
                     "choose/when choice is a bare adjective with "
